@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIN check</title>
+<meta name="robots" content="noindex,nofollow">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f4,#0e1318);--card:light-dark(#fff,#18212a);--ink:light-dark(#11181f,#e9eef2);--mut:light-dark(#5b6873,#9aa7b2);--line:light-dark(#d6dde3,#2a3641);--red:#c4161c;--green:#0a7d3b;--amber:#b86b00;--band:#13202c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,Roboto,Segoe UI,Arial,sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+header h1{margin:0;font-size:20px}
+header span{font-size:14px;opacity:.85}
+main{max-width:640px;margin:0 auto;padding:12px}
+#res{border-radius:14px;min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px;background:#4a5863;color:#fff}
+#res.s{background:var(--red)}#res.c{background:var(--green)}#res.w{background:var(--amber)}
+#big{font-size:clamp(44px,14vw,76px);font-weight:800;line-height:1;letter-spacing:1px}
+#vin{font:600 clamp(17px,5.4vw,26px)/1.2 ui-monospace,Consolas,monospace;margin-top:10px;letter-spacing:1px;word-break:break-all}
+#vin b{text-decoration:underline}
+#note{margin-top:6px;font-size:16px}
+#mark{margin-top:10px;display:none}
+.snap{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:12px;min-height:64px;border:0;border-radius:12px;background:#1d6fd6;color:#fff;font-size:21px;font-weight:700;cursor:pointer}
+.snap:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #7fb3ff;outline-offset:2px}
+.row{display:flex;gap:8px;margin-top:12px}
+#q{flex:1;font:600 22px ui-monospace,Consolas,monospace;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);text-transform:uppercase;letter-spacing:1px;min-height:52px}
+button{min-height:48px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px;cursor:pointer}
+button.pri{background:#1d6fd6;color:#fff;border-color:#1d6fd6;font-weight:700}
+.hint{color:var(--mut);font-size:14px;margin:6px 2px 0}
+#multi{margin-top:10px}
+#multi button{display:block;width:100%;text-align:left;margin-top:6px;font-family:ui-monospace,Consolas,monospace}
+.card{background:var(--card);border-radius:12px;padding:12px;margin-top:14px;border:1px solid var(--line)}
+.card h2{font-size:17px;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.stats{display:flex;gap:14px;font-size:15px;flex-wrap:wrap}.stats b{font-size:20px}
+ul{list-style:none;padding:0;margin:8px 0 0}
+li{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:14px;align-items:center}
+li code{font:600 14px ui-monospace,Consolas,monospace;word-break:break-all}
+.tag{font-size:12px;font-weight:700;color:#fff;border-radius:9px;padding:2px 8px;white-space:nowrap}
+.tag.s{background:var(--red)}.tag.c{background:var(--green)}.tag.d{background:#4a5863}
+#busy{display:none;margin-top:8px;color:var(--mut);font-size:15px;text-align:center}
+#copied{color:var(--green);font-size:14px}
+#frame{position:fixed;inset:0;border:16px solid transparent;pointer-events:none;z-index:9}
+#frame.s{border-color:var(--red)}#frame.c{border-color:#14a04c}#frame.w{border-color:var(--amber)}
+#live{display:none;position:relative;margin-top:12px;border-radius:12px;overflow:hidden;background:#000}
+#live video{width:100%;display:block;max-height:46vh;object-fit:cover}
+#live .aim{position:absolute;left:8%;right:8%;top:38%;height:24%;border:3px dashed rgba(255,255,255,.8);border-radius:8px;pointer-events:none}
+.lrow{display:flex;gap:8px;margin-top:8px}.lrow button{flex:1}
+#livemsg{color:var(--mut);font-size:14px;margin-top:6px}
+#mode{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:16px}
+#mode input{width:24px;height:24px}
+@media (prefers-reduced-motion:no-preference){#res{transition:background .12s}}
+</style>
+</head>
+<body>
+<div id="frame"></div>
+<header><h1>VIN check</h1><span><span id="cnt"></span> <button id="changeList" type="button" style="min-height:36px;padding:0 10px;font-size:14px">Change list</button></span></header>
+<main>
+  <div class="card" id="loadCard" style="display:none;margin-top:0;margin-bottom:12px">
+    <h2>Load the suspect list</h2>
+    <p class="hint" style="margin-top:0">Pick the Excel or CSV list from your phone (for example from Downloads), or paste the VINs below. The list stays on this phone only.</p>
+    <label class="snap" for="listFile" style="font-size:18px;min-height:52px">Choose list file</label>
+    <input id="listFile" type="file" accept=".xlsx,.csv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <textarea id="paste" rows="4" placeholder="Or paste VINs here, one per line" style="width:100%;margin-top:10px;font:14px ui-monospace,Consolas,monospace;padding:8px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"></textarea>
+    <div class="row"><button class="pri" id="savePaste" type="button">Use pasted VINs</button><button id="cancelLoad" type="button">Cancel</button></div>
+    <p id="loadMsg" class="hint"></p>
+  </div>
+  <div id="res"><div id="big">READY</div><div id="vin">Snap the VIN barcode or type the last 6</div><div id="note"></div><button id="mark" class="pri">Mark reflashed</button></div>
+  <button class="snap" id="liveBtn" type="button">Start live camera</button>
+  <div id="live"><video id="vid" playsinline muted></video><div class="aim"></div></div>
+  <div class="lrow" id="liveCtl" style="display:none"><button id="torch" type="button">Light</button><button id="stopLive" type="button">Stop camera</button></div>
+  <div id="livemsg"></div>
+  <label id="mode"><input type="checkbox" id="scanMode"> Scanner mode (Bluetooth scanner, no keyboard)</label>
+  <label class="snap" for="cam" style="background:#4a5863;font-size:18px;min-height:52px">Take a photo instead</label>
+  <input id="cam" type="file" accept="image/*" capture="environment" hidden>
+  <div id="busy">Reading barcode…</div>
+  <div class="row"><input id="q" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" placeholder="Last 6 of VIN" aria-label="VIN or last characters of VIN"><button class="pri" id="go">Check</button></div>
+  <p class="hint">With a Bluetooth scanner paired to this phone, tick Scanner mode: each trigger pull gives the result and the screen border turns red or green. Without one, the blue button opens the camera: point at the door-jamb VIN barcode, fill the frame, take the shot. The photo is read on this phone and not saved. Or type the last 5 to 8 characters, or the whole VIN.</p>
+  <div id="multi"></div>
+  <div class="card">
+    <h2>Checked on this phone <button id="copy">Copy list</button></h2>
+    <div class="stats"><span>Checked <b id="nAll">0</b></span><span>Suspect <b id="nS">0</b></span><span>Reflashed <b id="nD">0</b></span><span>Clear <b id="nC">0</b></span></div>
+    <span id="copied"></span>
+    <ul id="log"></ul>
+    <p class="hint">Kept in this phone's browser only. Use Copy list to paste it into an email or text at the end of the shift. <button id="clr">Clear list</button></p>
+  </div>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+let JOB = new Map(), VINS = [];
+const RE = /^[A-HJ-NPR-Z0-9]{17}$/;
+const VAL = {A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9}, WT = [8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
+const ck = v => { let s = 0; for (let i = 0; i < 17; i++) { const c = v[i]; s += (/\d/.test(c) ? +c : VAL[c]) * WT[i]; } s %= 11; return s === 10 ? 'X' : String(s); };
+const valid = v => RE.test(v) && ck(v) === v[8];
+const store = { get(k, d) { try { const v = localStorage.getItem('svc_' + k); return v === null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('svc_' + k, JSON.stringify(v)); } catch {} } };
+let log = store.get('log', []);   // {t, vin, r:'S'|'C', done}
+let current = null;
+function setList(rows) {
+  JOB = new Map(rows.map(r => [r[0], r[1] || '']));
+  VINS = [...JOB.keys()];
+  $('cnt').textContent = VINS.length + ' suspect VINs loaded';
+  $('loadCard').style.display = VINS.length ? 'none' : 'block';
+}
+// Read VIN (and a job number on the same row if there is one) from any text
+function parseList(text) {
+  const rows = [], seen = new Set();
+  for (const line of String(text).split(/\r?\n/)) {
+    const toks = line.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+    let vin = null, job = '';
+    for (const t of toks) { const v = t.length === 18 && t[0] === 'I' ? t.slice(1) : t; if (!vin && RE.test(v)) vin = v; else if (vin && !job && /^\d{1,6}$/.test(t)) job = t; }
+    if (vin && !seen.has(vin)) { seen.add(vin); rows.push([vin, job]); }
+  }
+  return rows;
+}
+async function inflateRaw(bytes) {
+  const ds = new DecompressionStream('deflate-raw');
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function unzip(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 66000); i--) { if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; } }
+  if (eocd < 0) throw new Error('This does not look like an Excel .xlsx file.');
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const files = {};
+  const dec = new TextDecoder();
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true);
+    const csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    const loff = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+    const lnlen = dv.getUint16(loff + 26, true), lxlen = dv.getUint16(loff + 28, true);
+    const start = loff + 30 + lnlen + lxlen;
+    const data = u8.subarray(start, start + csize);
+    files[name] = { method, data };
+    p += 46 + nlen + xlen + clen;
+  }
+  return {
+    names: Object.keys(files),
+    async text(name) {
+      const f = files[name]; if (!f) return null;
+      const bytes = f.method === 0 ? f.data : await inflateRaw(f.data);
+      return dec.decode(bytes);
+    }
+  };
+}
+function xmlUnescape(s) { return s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&'); }
+
+async function xlsxRows(buf) {
+  const z = await unzip(buf);
+  const shared = [];
+  const ss = await z.text('xl/sharedStrings.xml');
+  if (ss) for (const si of ss.match(/<si>[\s\S]*?<\/si>/g) || []) shared.push([...si.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(m => xmlUnescape(m[1])).join(''));
+  let out = '';
+  for (const name of z.names.filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) {
+    const xml = await z.text(name);
+    for (const row of xml.match(/<row[\s\S]*?<\/row>/g) || []) {
+      const cells = [];
+      for (const c of row.match(/<c\b[\s\S]*?(?:\/>|<\/c>)/g) || []) {
+        const t = (c.match(/\bt="(\w+)"/) || [])[1];
+        const v = (c.match(/<v>([\s\S]*?)<\/v>/) || [])[1];
+        if (t === 's' && v != null) cells.push(shared[+v] || '');
+        else if (t === 'inlineStr') cells.push(xmlUnescape(c.replace(/<[^>]+>/g, '')));
+        else if (v != null) cells.push(xmlUnescape(v));
+      }
+      out += cells.join('\t') + '\n';
+    }
+  }
+  return out;
+}
+function useRows(rows, from) {
+  if (!rows.length) { $('loadMsg').textContent = 'No VINs found in ' + from + '.'; return; }
+  const bad = rows.filter(r => !valid(r[0])).length;
+  store.set('list', rows); setList(rows);
+  show('', 'READY', rows.length + ' suspect VINs loaded', 'From ' + from + (bad ? ' · ' + bad + ' have a check digit that looks wrong' : ''));
+}
+$('listFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  $('loadMsg').textContent = 'Reading ' + f.name + '…';
+  try {
+    const buf = await f.arrayBuffer();
+    const head = new Uint8Array(buf.slice(0, 2));
+    const text = head[0] === 0x50 && head[1] === 0x4b ? await xlsxRows(buf) : new TextDecoder().decode(buf);
+    useRows(parseList(text), f.name);
+  } catch (err) { $('loadMsg').textContent = 'Could not read that file: ' + err.message; }
+});
+$('savePaste').addEventListener('click', () => { useRows(parseList($('paste').value), 'pasted text'); $('paste').value = ''; });
+$('changeList').addEventListener('click', () => { $('loadCard').style.display = 'block'; $('loadMsg').textContent = ''; window.scrollTo(0, 0); });
+$('cancelLoad').addEventListener('click', () => { if (VINS.length) $('loadCard').style.display = 'none'; });
+setList(store.get('list', []));
+
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const now = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()); };
+let ac = null;
+function tone(f, ms, at) { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; o.type = 'square'; g.gain.value = 0.15; o.connect(g); g.connect(ac.destination); const t = ac.currentTime + (at || 0); o.start(t); o.stop(t + ms / 1000); } catch {} }
+function buzz(ok) { try { navigator.vibrate && navigator.vibrate(ok ? 60 : [200, 80, 200]); } catch {} if (ok) tone(1400, 90); else { tone(320, 220); tone(320, 220, 0.3); } refocus(); }
+const scanOn = () => $('scanMode').checked;
+function refocus() { if (scanOn()) setTimeout(() => $('q').focus(), 0); }
+function setMode() { const on = scanOn(); $('q').setAttribute('inputmode', on ? 'none' : 'text'); $('q').placeholder = on ? 'Pull the trigger to scan' : 'Last 6 of VIN'; store.set('scan', on); if (on) $('q').focus(); }
+
+// Turn raw scanned text into a VIN: drop the leading I on Ford Code 39 labels, or find a VIN inside a longer 2D code.
+function vinFrom(raw) {
+  const c = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (c.length === 17) return c;
+  if (c.length === 18 && c[0] === 'I') return c.slice(1);
+  let first = null;
+  for (let i = 0; i + 17 <= c.length; i++) { const w = c.slice(i, i + 17); if (JOB.has(w)) return w; if (!first && valid(w)) first = w; }
+  return first || c;
+}
+
+function show(kind, big, vinHtml, note) {
+  $('res').className = kind; $('frame').className = kind; $('big').textContent = big; $('vin').innerHTML = vinHtml; $('note').textContent = note || '';
+}
+function result(vin, how) {
+  $('multi').innerHTML = '';
+  const onList = JOB.has(vin);
+  const prev = log.find(e => e.vin === vin);
+  current = onList ? vin : null;
+  if (onList) {
+    const done = prev && prev.done;
+    show('s', done ? 'REFLASHED' : 'SUSPECT', esc(vin.slice(0, 11)) + '<b>' + esc(vin.slice(11)) + '</b>', 'Job ' + JOB.get(vin) + (done ? ' · already marked reflashed at ' + prev.done : ' · reflash this vehicle') + (how ? ' · ' + how : ''));
+    $('mark').style.display = done ? 'none' : 'inline-block';
+    buzz(false);
+  } else {
+    show('c', 'CLEAR', esc(vin.slice(0, 11)) + '<b>' + esc(vin.slice(11)) + '</b>', 'Not on the suspect list' + (valid(vin) ? '' : ' · check digit looks wrong, compare with the car') + (how ? ' · ' + how : ''));
+    $('mark').style.display = 'none';
+    buzz(true);
+  }
+  if (!prev) { log.unshift({ t: now(), vin, r: onList ? 'S' : 'C', done: '' }); store.set('log', log); }
+  render();
+}
+
+function check() {
+  const q = $('q').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!q) return;
+  if (q.length >= 17) { const v = vinFrom(q); if (RE.test(v)) { result(v, 'typed'); $('q').value = ''; return; } }
+  if (q.length < 5) { show('w', 'MORE', esc(q), 'Type at least the last 5 characters'); return; }
+  const hits = VINS.filter(v => v.endsWith(q));
+  if (hits.length === 1) { result(hits[0], 'matched on the last ' + q.length + ', confirm the full VIN on the car'); $('q').value = ''; return; }
+  if (hits.length > 1) {
+    show('w', hits.length + ' MATCHES', esc(q), 'More than one suspect VIN ends this way. Tap the one on the car, or type more characters.');
+    $('mark').style.display = 'none'; current = null;
+    $('multi').innerHTML = hits.map(v => '<button data-v="' + esc(v) + '">' + esc(v) + ' · job ' + esc(JOB.get(v)) + '</button>').join('');
+    return;
+  }
+  $('multi').innerHTML = '';
+  current = null; $('mark').style.display = 'none';
+  show('c', 'CLEAR', '…' + esc(q), 'No suspect VIN ends in ' + q + '. Check you typed the end of the VIN.');
+  buzz(true);
+  $('q').value = '';
+}
+
+// ---- Barcode from a photo: Android Chrome's built-in reader first, ZXing as backup ----
+let zx = null;
+function loadZX() {
+  if (zx) return zx;
+  zx = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'; s.onload = () => res(window.ZXing); s.onerror = rej; document.head.appendChild(s); });
+  return zx;
+}
+async function toCanvas(file, max, rot) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+  const cv = document.createElement('canvas');
+  cv.width = rot ? h : w; cv.height = rot ? w : h;
+  const g = cv.getContext('2d');
+  if (rot) { g.translate(h, 0); g.rotate(Math.PI / 2); }
+  g.drawImage(bmp, 0, 0, w, h);
+  return cv;
+}
+async function readCodes(file) {
+  const texts = [];
+  if ('BarcodeDetector' in window) {
+    try {
+      const want = ['code_39', 'code_128', 'data_matrix', 'qr_code', 'pdf417'];
+      const have = await BarcodeDetector.getSupportedFormats();
+      const det = new BarcodeDetector({ formats: want.filter(f => have.includes(f)) });
+      for (const max of [2000, 1200]) {
+        const found = await det.detect(await toCanvas(file, max, false));
+        found.forEach(f => texts.push(f.rawValue));
+        if (texts.length) return texts;
+      }
+    } catch (e) {}
+  }
+  try {
+    const Z = await loadZX();
+    const hints = new Map();
+    hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.DATA_MATRIX, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.PDF_417]);
+    hints.set(Z.DecodeHintType.TRY_HARDER, true);
+    const r = new Z.MultiFormatReader(); r.setHints(hints);
+    for (const rot of [false, true]) for (const max of [1600, 1000]) {
+      try {
+        const cv = await toCanvas(file, max, rot);
+        const bm = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)));
+        texts.push(r.decode(bm, hints).getText());
+        return texts;
+      } catch (e) {}
+    }
+  } catch (e) {}
+  return texts;
+}
+$('cam').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  $('busy').style.display = 'block';
+  show('', 'READING', '…', '');
+  try {
+    const texts = await readCodes(f);
+    const vins = texts.map(vinFrom).filter(v => RE.test(v));
+    if (vins.length) { const v = vins.find(x => JOB.has(x)) || vins[0]; result(v, 'scanned'); }
+    else show('w', 'NO READ', 'No VIN barcode found', 'Get closer so the barcode fills the frame, avoid glare, or type the last 6.');
+  } finally { $('busy').style.display = 'none'; }
+});
+
+$('go').addEventListener('click', check);
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter' || (e.key === 'Tab' && $('q').value)) { e.preventDefault(); check(); } });
+$('scanMode').addEventListener('change', setMode);
+$('scanMode').checked = store.get('scan', false); setMode();
+document.addEventListener('click', e => { if (scanOn() && !e.target.closest('input,button,label')) $('q').focus(); });
+$('multi').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) { result(b.dataset.v, 'picked from matches'); $('q').value = ''; } });
+$('mark').addEventListener('click', () => {
+  if (!current) return;
+  const e = log.find(x => x.vin === current); if (e) e.done = now();
+  store.set('log', log); render();
+  show('s', 'REFLASHED', esc(current), 'Job ' + JOB.get(current) + ' · marked reflashed at ' + e.done);
+  $('mark').style.display = 'none';
+});
+
+function render() {
+  $('nAll').textContent = log.length;
+  $('nS').textContent = log.filter(e => e.r === 'S').length;
+  $('nD').textContent = log.filter(e => e.done).length;
+  $('nC').textContent = log.filter(e => e.r === 'C').length;
+  $('log').innerHTML = log.slice(0, 200).map(e => '<li><span>' + esc(e.t) + ' <code>' + esc(e.vin) + '</code></span><span class="tag ' + (e.done ? 'd' : e.r.toLowerCase()) + '">' + (e.done ? 'REFLASHED ' + esc(e.done) : e.r === 'S' ? 'SUSPECT' : 'CLEAR') + '</span></li>').join('');
+}
+$('copy').addEventListener('click', async () => {
+  const txt = 'Time\tVIN\tResult\tJob\tReflashed\n' + log.slice().reverse().map(e => [e.t, e.vin, e.r === 'S' ? 'SUSPECT' : 'CLEAR', JOB.get(e.vin) || '', e.done].join('\t')).join('\n');
+  try { await navigator.clipboard.writeText(txt); $('copied').textContent = 'Copied ' + log.length + ' rows'; } catch { $('copied').textContent = 'Copy was blocked on this phone'; }
+});
+let armed = false;
+$('clr').addEventListener('click', () => {
+  if (!armed) { armed = true; $('clr').textContent = 'Tap again to clear'; setTimeout(() => { armed = false; $('clr').textContent = 'Clear list'; }, 3000); return; }
+  log = []; store.set('log', log); render(); armed = false; $('clr').textContent = 'Clear list';
+});
+// ---- Live camera: reads every frame, no tap per car ----
+let stream = null, det = null, zr = null, busyFrame = false, lastVin = '', lastAt = 0, torchOn = false;
+const say = t => $('livemsg').textContent = t;
+async function makeDetector() {
+  if ('BarcodeDetector' in window) {
+    try { const have = await BarcodeDetector.getSupportedFormats(); const f = ['code_39','code_128','data_matrix','qr_code','pdf417'].filter(x => have.includes(x)); if (f.length) return new BarcodeDetector({ formats: f }); } catch (e) {}
+  }
+  return null;
+}
+async function startLive() {
+  say('Starting camera…');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  } catch (e) {
+    say('The camera can\'t open live here. Use the copy of this page saved on your phone and opened in Chrome, or take a photo below.');
+    return;
+  }
+  const v = $('vid'); v.srcObject = stream; await v.play();
+  try { const tr = stream.getVideoTracks()[0]; await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+  $('live').style.display = 'block'; $('liveCtl').style.display = 'flex'; $('liveBtn').style.display = 'none';
+  det = await makeDetector();
+  if (!det) { try { const Z = await loadZX(); zr = new Z.BrowserMultiFormatReader(); } catch (e) { say('This phone has no barcode reader built in and the backup reader could not load. Take a photo below.'); } }
+  say('Point at the VIN barcode on the door jamb. Results appear by themselves.');
+  tick();
+}
+function stopLive() {
+  if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
+  $('live').style.display = 'none'; $('liveCtl').style.display = 'none'; $('liveBtn').style.display = 'flex'; say('');
+}
+const cv2 = document.createElement('canvas');
+async function tick() {
+  if (!stream) return;
+  const v = $('vid');
+  if (!busyFrame && v.readyState >= 2) {
+    busyFrame = true;
+    try {
+      let texts = [];
+      if (det) texts = (await det.detect(v)).map(b => b.rawValue);
+      else if (zr) {
+        cv2.width = v.videoWidth; cv2.height = v.videoHeight; cv2.getContext('2d').drawImage(v, 0, 0);
+        try { texts = [zr.decodeFromCanvas(cv2).getText()]; } catch (e) {}
+      }
+      const vins = texts.map(vinFrom).filter(x => RE.test(x));
+      if (vins.length) {
+        const vin = vins.find(x => JOB.has(x)) || vins[0];
+        const t = Date.now();
+        if (vin !== lastVin || t - lastAt > 6000) { lastVin = vin; result(vin, 'live'); }
+        lastAt = t;
+      }
+    } catch (e) {}
+    busyFrame = false;
+  }
+  setTimeout(tick, 120);
+}
+$('liveBtn').addEventListener('click', startLive);
+$('stopLive').addEventListener('click', stopLive);
+$('torch').addEventListener('click', async () => {
+  try { torchOn = !torchOn; await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: torchOn }] }); $('torch').textContent = torchOn ? 'Light off' : 'Light'; } catch (e) { say('This phone does not allow the light from a web page.'); }
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stopLive(); });
+render();
+}
+</script>
+</body>
+</html>

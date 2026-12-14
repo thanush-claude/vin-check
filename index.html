@@ -41,7 +41,9 @@ li code{font:600 14px ui-monospace,Consolas,monospace;word-break:break-all}
 #busy{display:none;margin-top:8px;color:var(--mut);font-size:15px;text-align:center}
 #copied{color:var(--green);font-size:14px}
 #frame{position:fixed;inset:0;border:16px solid transparent;pointer-events:none;z-index:9}
-#frame.s{border-color:var(--red)}#frame.c{border-color:#14a04c}#frame.w{border-color:var(--amber)}
+#frame.s{border-color:var(--red)}#frame.d,#frame.c{border-color:#14a04c}#res.d{background:#0a6a5a}
+#sync{font-size:13px;opacity:.85;display:block}
+.tag.t{background:#0a6a5a}#frame.c{border-color:#14a04c}#frame.w{border-color:var(--amber)}
 #live{display:none;position:relative;margin-top:12px;border-radius:12px;overflow:hidden;background:#000}
 #live video{width:100%;display:block;max-height:46vh;object-fit:cover}
 #live .aim{position:absolute;left:8%;right:8%;top:38%;height:24%;border:3px dashed rgba(255,255,255,.8);border-radius:8px;pointer-events:none}
@@ -54,7 +56,7 @@ li code{font:600 14px ui-monospace,Consolas,monospace;word-break:break-all}
 </head>
 <body>
 <div id="frame"></div>
-<header><h1>VIN check</h1><span><span id="cnt"></span> <button id="changeList" type="button" style="min-height:36px;padding:0 10px;font-size:14px">Change list</button></span></header>
+<header><h1>VIN check<span id="sync"></span></h1><span><span id="cnt"></span> <button id="whoBtn" type="button" style="min-height:36px;padding:0 10px;font-size:14px">ID: none</button> <button id="changeList" type="button" style="min-height:36px;padding:0 10px;font-size:14px">Change list</button></span></header>
 <main>
   <div class="card" id="loadCard" style="display:none;margin-top:0;margin-bottom:12px">
     <h2>Load the suspect list</h2>
@@ -71,7 +73,13 @@ li code{font:600 14px ui-monospace,Consolas,monospace;word-break:break-all}
     <div class="row"><button class="pri" id="savePaste" type="button">Use pasted VINs</button><button id="cancelLoad" type="button">Cancel</button></div>
     <p id="loadMsg" class="hint"></p>
   </div>
-  <div id="res"><div id="big">READY</div><div id="vin">Snap the VIN barcode or type the last 6</div><div id="note"></div><button id="mark" class="pri">Mark reflashed</button></div>
+  <div class="card" id="whoCard" style="display:none;margin-top:0;margin-bottom:12px">
+    <h2>Your worker ID</h2>
+    <p class="hint" style="margin-top:0">Saved on this phone and added to every car you mark as reflashed.</p>
+    <div class="row" style="margin-top:6px"><input id="who" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Name or ID" aria-label="Worker ID" style="flex:1;font:600 20px system-ui,sans-serif;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:52px"><button class="pri" id="whoSave" type="button">Save</button></div>
+    <p class="hint" id="whoMsg"></p>
+  </div>
+  <div id="res"><div id="big">READY</div><div id="vin">Snap the VIN barcode or type the last 6</div><div id="note"></div><button id="mark" class="pri" style="min-height:56px;font-size:20px;padding:0 28px">Reflashed</button><button id="undo" style="margin-top:10px;display:none">Undo reflash</button></div>
   <button class="snap" id="liveBtn" type="button">Start live camera</button>
   <div id="live"><video id="vid" playsinline muted></video><div class="aim"></div></div>
   <div class="lrow" id="liveCtl" style="display:none"><button id="torch" type="button">Light</button><button id="stopLive" type="button">Stop camera</button></div>
@@ -85,7 +93,7 @@ li code{font:600 14px ui-monospace,Consolas,monospace;word-break:break-all}
   <div id="multi"></div>
   <div class="card">
     <h2>Checked on this phone <button id="copy">Copy list</button></h2>
-    <div class="stats"><span>Checked <b id="nAll">0</b></span><span>Suspect <b id="nS">0</b></span><span>Reflashed <b id="nD">0</b></span><span>Clear <b id="nC">0</b></span></div>
+    <div class="stats"><span>Checked <b id="nAll">0</b></span><span>Suspect <b id="nS">0</b></span><span>Done (team) <b id="nD">0</b></span><span>Clear <b id="nC">0</b></span></div>
     <span id="copied"></span>
     <ul id="log"></ul>
     <p class="hint">Kept in this phone's browser only. Use Copy list to paste it into an email or text at the end of the shift. <button id="clr">Clear list</button></p>
@@ -98,6 +106,8 @@ const ENC = {"id":"b20261213","label":"Dec 13 list, 747 VINs","iter":310000,"sal
 {
 const $ = id => document.getElementById(id);
 let JOB = new Map(), VINS = [];
+const API = '';   // Google Sheet web app address (ends in /exec); empty = this phone only
+let DONE = {};
 const RE = /^[A-HJ-NPR-Z0-9]{17}$/;
 const VAL = {A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9}, WT = [8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
 const ck = v => { let s = 0; for (let i = 0; i < 17; i++) { const c = v[i]; s += (/\d/.test(c) ? +c : VAL[c]) * WT[i]; } s %= 11; return s === 10 ? 'X' : String(s); };
@@ -212,7 +222,10 @@ async function unlock() {
     const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64u(ENC.salt), iterations: ENC.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64u(ENC.iv) }, key, b64u(ENC.data));
     const rows = JSON.parse(new TextDecoder().decode(plain));
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('vin-check-api:' + code)));
+    store.set('tok', [...h].map(b => b.toString(16).padStart(2, '0')).join(''));
     $('code').value = ''; $('unlockMsg').textContent = '';
+    pull(); flush();
     useRows(rows, 'the built-in ' + ENC.label, ENC.id);
   } catch (e) { $('unlockMsg').textContent = 'That passcode did not work. Check it and try again.'; }
 }
@@ -222,6 +235,7 @@ if (typeof ENC !== 'undefined' && ENC) {
   $('unlockBtn').addEventListener('click', unlock);
   $('code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); unlock(); } });
   const have = store.get('listId', '');
+  needTok();
   if (!VINS.length || (have.startsWith('b') && have !== ENC.id)) { $('loadCard').style.display = 'block'; if (VINS.length) $('unlockLbl').textContent = 'A new list is built in: ' + ENC.label + '. Enter the team passcode to switch to it. The old list stays until you do.'; }
 }
 
@@ -253,10 +267,16 @@ function result(vin, how) {
   const onList = JOB.has(vin);
   const prev = log.find(e => e.vin === vin);
   current = onList ? vin : null;
-  if (onList) {
-    const done = prev && prev.done;
-    show('s', done ? 'REFLASHED' : 'SUSPECT', esc(vin.slice(0, 11)) + '<b>' + esc(vin.slice(11)) + '</b>', 'Job ' + JOB.get(vin) + (done ? ' · already marked reflashed at ' + prev.done : ' · reflash this vehicle') + (how ? ' · ' + how : ''));
-    $('mark').style.display = done ? 'none' : 'inline-block';
+  $('undo').style.display = 'none';
+  if (onList && DONE[vin]) {
+    const d = DONE[vin];
+    show('d', 'DONE', esc(vin.slice(0, 11)) + '<b>' + esc(vin.slice(11)) + '</b>', 'Job ' + JOB.get(vin) + ' · reflashed by ' + (d.by || '?') + ' at ' + d.at + (d.pending ? ' · sending…' : '') + (how ? ' · ' + how : ''));
+    $('mark').style.display = 'none';
+    if (d.by === worker()) $('undo').style.display = 'inline-block';
+    buzz(true);
+  } else if (onList) {
+    show('s', 'SUSPECT', esc(vin.slice(0, 11)) + '<b>' + esc(vin.slice(11)) + '</b>', 'Job ' + JOB.get(vin) + ' · reflash this vehicle' + (how ? ' · ' + how : ''));
+    $('mark').style.display = 'inline-block';
     buzz(false);
   } else {
     show('c', 'CLEAR', esc(vin.slice(0, 11)) + '<b>' + esc(vin.slice(11)) + '</b>', 'Not on the suspect list' + (valid(vin) ? '' : ' · check digit looks wrong, compare with the car') + (how ? ' · ' + how : ''));
@@ -355,23 +375,86 @@ $('scanMode').addEventListener('change', setMode);
 $('scanMode').checked = store.get('scan', false); setMode();
 document.addEventListener('click', e => { if (scanOn() && !e.target.closest('input,button,label')) $('q').focus(); });
 $('multi').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) { result(b.dataset.v, 'picked from matches'); $('q').value = ''; } });
-$('mark').addEventListener('click', () => {
+// ---- Team reflash log ----
+const worker = () => store.get('worker', '');
+const device = store.get('device', '') || (() => { const d = 'P' + Math.random().toString(36).slice(2, 7).toUpperCase(); store.set('device', d); return d; })();
+const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+let queue = store.get('queue', []);
+function recompute() {
+  const base = JSON.parse(JSON.stringify(store.get('srv', {})));
+  for (const q of queue) { if (q.action === 'UNDO') delete base[q.vin]; else base[q.vin] = { at: q.at, by: q.worker, pending: true }; }
+  DONE = base; render();
+}
+function askWho(msg) { $('whoCard').style.display = 'block'; $('whoMsg').textContent = msg || ''; $('who').value = worker(); $('who').focus(); window.scrollTo && window.scrollTo(0, 0); }
+function setWho() { const w = $('who').value.trim().slice(0, 40); if (!w) { $('whoMsg').textContent = 'Type your name or ID first.'; return; } store.set('worker', w); $('whoCard').style.display = 'none'; $('whoBtn').textContent = 'ID: ' + w; if (current && !DONE[current] && pendingMark) { pendingMark = false; markDone(); } }
+let pendingMark = false;
+function addEntry(vin, action) {
+  const e = { id: device + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), vin, job: JOB.get(vin) || '', worker: worker(), at: stamp(), action, device };
+  queue.push(e); store.set('queue', queue); recompute(); flush();
+}
+function markDone() {
   if (!current) return;
-  const e = log.find(x => x.vin === current); if (e) e.done = now();
-  store.set('log', log); render();
-  show('s', 'REFLASHED', esc(current), 'Job ' + JOB.get(current) + ' · marked reflashed at ' + e.done);
-  $('mark').style.display = 'none';
-});
+  if (!worker()) { pendingMark = true; askWho('Enter your worker ID, then tap Save to finish marking this car.'); return; }
+  const vin = current;
+  addEntry(vin, 'REFLASHED');
+  result(vin, '');
+}
+$('mark').addEventListener('click', markDone);
+$('undo').addEventListener('click', () => { if (!current) return; const vin = current; addEntry(vin, 'UNDO'); result(vin, 'reflash undone'); });
+$('whoSave').addEventListener('click', setWho);
+$('who').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setWho(); } });
+$('whoBtn').addEventListener('click', () => askWho());
+$('whoBtn').textContent = 'ID: ' + (worker() || 'none');
+function syncMsg(t) { $('sync').textContent = t; }
+let flushing = false;
+async function flush() {
+  if (!API || !store.get('tok', '') || !queue.length || flushing) { status(); return; }
+  flushing = true;
+  try {
+    const sent = queue.slice(0, 50);
+    const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: store.get('tok', ''), entries: sent }) });
+    const j = await r.json();
+    if (j.ok) {
+      const ack = new Set(j.ack || []);
+      queue = queue.filter(q => !ack.has(q.id)); store.set('queue', queue);
+      store.set('srv', j.done || {}); store.set('syncAt', now()); recompute();
+    } else if (j.error === 'passcode') { store.set('tok', ''); needTok(); }
+  } catch (e) {}
+  flushing = false; status();
+  if (queue.length && navigator.onLine !== false) setTimeout(flush, 5000);
+}
+async function pull() {
+  if (!API || !store.get('tok', '')) { status(); return; }
+  try {
+    const r = await fetch(API + '?token=' + encodeURIComponent(store.get('tok', '')));
+    const j = await r.json();
+    if (j.ok) { store.set('srv', j.done || {}); store.set('syncAt', now()); recompute(); if (current) { const c = current; const big = $('big').textContent; if (big === 'SUSPECT' || big === 'DONE') result(c, ''); } }
+    else if (j.error === 'passcode') { store.set('tok', ''); needTok(); }
+  } catch (e) {}
+  status();
+}
+function status() {
+  if (!API) return syncMsg('This phone only, team log not connected');
+  if (!store.get('tok', '')) return syncMsg('Enter the passcode to join the team log');
+  syncMsg(queue.length ? queue.length + ' waiting to send' : 'Team log synced ' + store.get('syncAt', '--'));
+}
+function needTok() {
+  if (!API || store.get('tok', '')) return;
+  if (typeof ENC !== 'undefined' && ENC) { $('loadCard').style.display = 'block'; $('unlockLbl').textContent = 'Enter the team passcode once to join the team reflash log.'; }
+}
+window.addEventListener('online', () => { flush(); pull(); });
+setInterval(pull, 20000); setInterval(flush, 15000);
 
 function render() {
   $('nAll').textContent = log.length;
   $('nS').textContent = log.filter(e => e.r === 'S').length;
-  $('nD').textContent = log.filter(e => e.done).length;
+  $('nD').textContent = Object.keys(DONE).filter(v => JOB.has(v)).length;
+  if (VINS.length) { const d = Object.keys(DONE).filter(v => JOB.has(v)).length; $('cnt').textContent = VINS.length + ' suspect · ' + d + ' done · ' + (VINS.length - d) + ' left'; }
   $('nC').textContent = log.filter(e => e.r === 'C').length;
-  $('log').innerHTML = log.slice(0, 200).map(e => '<li><span>' + esc(e.t) + ' <code>' + esc(e.vin) + '</code></span><span class="tag ' + (e.done ? 'd' : e.r.toLowerCase()) + '">' + (e.done ? 'REFLASHED ' + esc(e.done) : e.r === 'S' ? 'SUSPECT' : 'CLEAR') + '</span></li>').join('');
+  $('log').innerHTML = log.slice(0, 200).map(e => '<li><span>' + esc(e.t) + ' <code>' + esc(e.vin) + '</code></span><span class="tag ' + (DONE[e.vin] ? 't' : e.r.toLowerCase()) + '">' + (DONE[e.vin] ? 'DONE ' + esc(DONE[e.vin].by || '') : e.r === 'S' ? 'SUSPECT' : 'CLEAR') + '</span></li>').join('');
 }
 $('copy').addEventListener('click', async () => {
-  const txt = 'Time\tVIN\tResult\tJob\tReflashed\n' + log.slice().reverse().map(e => [e.t, e.vin, e.r === 'S' ? 'SUSPECT' : 'CLEAR', JOB.get(e.vin) || '', e.done].join('\t')).join('\n');
+  const txt = 'Time\tVIN\tResult\tJob\tReflashed at\tBy\n' + log.slice().reverse().map(e => [e.t, e.vin, e.r === 'S' ? 'SUSPECT' : 'CLEAR', JOB.get(e.vin) || '', (DONE[e.vin] || {}).at || '', (DONE[e.vin] || {}).by || ''].join('\t')).join('\n');
   try { await navigator.clipboard.writeText(txt); $('copied').textContent = 'Copied ' + log.length + ' rows'; } catch { $('copied').textContent = 'Copy was blocked on this phone'; }
 });
 let armed = false;
@@ -439,7 +522,7 @@ $('torch').addEventListener('click', async () => {
   try { torchOn = !torchOn; await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: torchOn }] }); $('torch').textContent = torchOn ? 'Light off' : 'Light'; } catch (e) { say('This phone does not allow the light from a web page.'); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stopLive(); });
-render();
+recompute(); pull(); flush();
 }
 </script>
 </body>

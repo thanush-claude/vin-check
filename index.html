@@ -92,6 +92,7 @@ li code{font:600 14px ui-monospace,Consolas,monospace;word-break:break-all}
   <div class="lrow" id="liveCtl" style="display:none"><button id="torch" type="button">Light</button><button id="stopLive" type="button">Stop camera</button></div>
   <div id="livemsg"></div>
   <label id="mode"><input type="checkbox" id="scanMode"> Scanner mode (Bluetooth scanner, no keyboard)</label>
+  <label id="sirenRow" style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:15px"><input type="checkbox" id="sirenBox"> Alert siren for suspect cars (turn the phone's media volume up)</label>
   <label class="snap" for="cam" style="background:#4a5863;font-size:18px;min-height:52px">Take a photo instead</label>
   <input id="cam" type="file" accept="image/*" capture="environment" hidden>
   <div id="busy">Reading barcode…</div>
@@ -260,7 +261,31 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const now = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return p(d.getHours()) + ':' + p(d.getMinutes()); };
 let ac = null;
 function tone(f, ms, at) { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; o.type = 'square'; g.gain.value = 0.15; o.connect(g); g.connect(ac.destination); const t = ac.currentTime + (at || 0); o.start(t); o.stop(t + ms / 1000); } catch {} }
-function buzz(ok) { try { navigator.vibrate && navigator.vibrate(ok ? 60 : [200, 80, 200]); } catch {} if (ok) tone(1400, 90); else { tone(320, 220); tone(320, 220, 0.3); } refocus(); }
+// Alert-style siren for a suspect car: the 853 Hz + 960 Hz two-tone sound used by emergency alerts, in three short bursts.
+let sirenNodes = [];
+function stopSiren() { sirenNodes.forEach(n => { try { n.stop(); } catch {} }); sirenNodes = []; }
+function siren() {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    stopSiren();
+    const out = ac.createGain(); out.gain.value = 0; out.connect(ac.destination);
+    const t0 = ac.currentTime + 0.02;
+    [[0, 0.55], [0.7, 1.25], [1.4, 2.3]].forEach(([a, b]) => {
+      out.gain.setValueAtTime(0, t0 + a); out.gain.linearRampToValueAtTime(0.9, t0 + a + 0.02);
+      out.gain.setValueAtTime(0.9, t0 + b - 0.02); out.gain.linearRampToValueAtTime(0, t0 + b);
+    });
+    [853, 960].forEach(f => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.value = 0.45; o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + 2.35); sirenNodes.push(o); });
+  } catch {}
+}
+const sirenOn = () => store.get('siren', true);
+function buzz(ok) {
+  try { navigator.vibrate && navigator.vibrate(ok ? 60 : [500, 150, 500, 150, 800]); } catch {}
+  if (ok) { stopSiren(); tone(1400, 90); } else if (sirenOn()) siren(); else { tone(320, 220); tone(320, 220, 0.3); }
+  refocus();
+}
+// Phones only allow sound after a tap, so get the speaker ready on the first tap anywhere.
+document.addEventListener('pointerdown', () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch {} }, { once: true });
 const scanOn = () => $('scanMode').checked;
 function refocus() { if (scanOn()) setTimeout(() => $('q').focus(), 0); }
 function setMode() { const on = scanOn(); $('q').setAttribute('inputmode', on ? 'none' : 'text'); $('q').placeholder = on ? 'Pull the trigger to scan' : 'Last 6 of VIN'; store.set('scan', on); if (on) $('q').focus(); }
@@ -394,6 +419,8 @@ $('go').addEventListener('click', check);
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter' || (e.key === 'Tab' && $('q').value)) { e.preventDefault(); check(); } });
 $('scanMode').addEventListener('change', setMode);
 $('scanMode').checked = store.get('scan', false); setMode();
+$('sirenBox').checked = sirenOn();
+$('sirenBox').addEventListener('change', () => { store.set('siren', $('sirenBox').checked); if ($('sirenBox').checked) siren(); else stopSiren(); });
 document.addEventListener('click', e => { if (scanOn() && !e.target.closest('input,button,label')) $('q').focus(); });
 $('multi').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) { result(b.dataset.v, 'picked from matches'); $('q').value = ''; } });
 // ---- Team reflash log ----

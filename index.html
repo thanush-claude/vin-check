@@ -134,6 +134,8 @@ function setList(rows) {
   JOB = new Map(rows.map(r => [r[0], r[1] || '']));
   LOC = new Map(rows.map(r => [r[0], [r[2], r[3]].filter(x => x && x !== '-').join(' · ')]));
   VINS = [...JOB.keys()];
+  // keep this phone's scan log in step with the list it now has
+  if (VINS.length) { let ch = 0; for (const e of log) { const r = JOB.has(e.vin) ? 'S' : 'C'; if (e.r !== r) { e.r = r; ch++; } } if (ch) store.set('log', log); }
   $('cnt').textContent = VINS.length + ' suspect VINs loaded';
   $('loadCard').style.display = VINS.length ? 'none' : 'block';
 }
@@ -330,6 +332,7 @@ function result(vin, how) {
     buzz(true);
   }
   if (!prev) { log.unshift({ t: now(), vin, r: onList ? 'S' : 'C', done: '' }); store.set('log', log); }
+  else if (prev.r !== (onList ? 'S' : 'C')) { prev.r = onList ? 'S' : 'C'; store.set('log', log); }
   render();
 }
 

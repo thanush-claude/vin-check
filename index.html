@@ -101,7 +101,7 @@ li code{font:600 14px ui-monospace,Consolas,monospace;word-break:break-all}
   <div id="multi"></div>
   <div class="card">
     <h2>Checked on this phone <button id="copy">Copy list</button></h2>
-    <div class="stats"><span>Checked <b id="nAll">0</b></span><span>Suspect <b id="nS">0</b></span><span>Done (team) <b id="nD">0</b></span><span>Flagged <b id="nF">0</b></span><span>Clear <b id="nC">0</b></span></div>
+    <div class="stats"><span>Checked <b id="nAll">0</b></span><span>Suspect found <b id="nS">0</b></span><span>Done (team) <b id="nD">0</b></span><span>Flagged <b id="nF">0</b></span><span>Clear <b id="nC">0</b></span></div>
     <span id="copied"></span>
     <ul id="log"></ul>
     <p class="hint">Kept in this phone's browser only. Use Copy list to paste it into an email or text at the end of the shift. <button id="clr" class="adm">Clear list</button></p>
@@ -208,10 +208,10 @@ async function xlsxRows(buf) {
   }
   return out;
 }
-function useRows(rows, from, id) {
+function useRows(rows, from, id, name) {
   if (!rows.length) { $('loadMsg').textContent = 'No VINs found in ' + from + '.'; return; }
   const bad = rows.filter(r => !valid(r[0])).length;
-  store.set('list', rows); store.set('listId', id || 'file'); setList(rows);
+  store.set('list', rows); store.set('listId', id || 'file'); store.set('listName', name || from); setList(rows);
   show('', 'READY', rows.length + ' suspect VINs loaded', 'From ' + from + (bad ? ' · ' + bad + ' have a check digit that looks wrong' : ''));
 }
 $('listFile').addEventListener('change', async e => {
@@ -222,7 +222,7 @@ $('listFile').addEventListener('change', async e => {
     const buf = await f.arrayBuffer();
     const head = new Uint8Array(buf.slice(0, 2));
     const text = head[0] === 0x50 && head[1] === 0x4b ? await xlsxRows(buf) : new TextDecoder().decode(buf);
-    useRows(parseList(text), f.name);
+    useRows(parseList(text), f.name, 'file', f.name.slice(0, 28));
   } catch (err) { $('loadMsg').textContent = 'Could not read that file: ' + err.message; }
 });
 $('savePaste').addEventListener('click', () => { if (!isAdmin()) return; useRows(parseList($('paste').value), 'pasted text'); $('paste').value = ''; });
@@ -243,7 +243,7 @@ async function unlock() {
     store.set('tok', [...h].map(b => b.toString(16).padStart(2, '0')).join(''));
     $('code').value = ''; $('unlockMsg').textContent = '';
     pull(); flush();
-    useRows(rows, 'the built-in ' + ENC.label, ENC.id);
+    useRows(rows, 'the built-in ' + ENC.label, ENC.id, ENC.label.replace(/, \d+ VINs$/, ''));
   } catch (e) { $('unlockMsg').textContent = 'That passcode did not work. Check it and try again.'; }
 }
 if (typeof ENC !== 'undefined' && ENC) {
@@ -253,7 +253,7 @@ if (typeof ENC !== 'undefined' && ENC) {
   $('code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); unlock(); } });
   const have = store.get('listId', '');
   needTok();
-  if (!VINS.length || (have.startsWith('b') && have !== ENC.id)) { $('loadCard').style.display = 'block'; if (VINS.length) $('unlockLbl').textContent = 'A new list is built in: ' + ENC.label + '. Enter the team passcode to switch to it. The old list stays until you do.'; }
+  if (!VINS.length || have !== ENC.id) { $('loadCard').style.display = 'block'; if (VINS.length) $('unlockLbl').textContent = 'This phone has ' + VINS.length + ' VINs from ' + (have.startsWith('b') ? 'an older built-in list' : have === 'file' ? 'a file (' + store.get('listName', 'unknown') + ')' : 'an old list') + '. The built-in list is ' + ENC.label + '. Enter the team passcode to switch to it.'; }
 }
 
 
@@ -522,7 +522,7 @@ function render() {
   $('nS').textContent = log.filter(e => e.r === 'S').length;
   const d = Object.keys(DONE).filter(v => JOB.has(v) && isDone(v)).length, f = Object.keys(DONE).filter(v => JOB.has(v) && isFlag(v)).length;
   $('nD').textContent = d; $('nF').textContent = f;
-  if (VINS.length) $('cnt').textContent = VINS.length + ' suspect · ' + d + ' done · ' + (VINS.length - d) + ' left' + (f ? ' · ' + f + ' flagged' : '');
+  if (VINS.length) $('cnt').textContent = VINS.length + ' suspect (' + (store.get('listName', '') || (typeof ENC !== 'undefined' && store.get('listId', '') === ENC.id ? ENC.label.replace(/, \d+ VINs$/, '') : 'old list')) + ') · ' + d + ' done · ' + (VINS.length - d) + ' left' + (f ? ' · ' + f + ' flagged' : '');
   $('nC').textContent = log.filter(e => e.r === 'C').length;
   $('log').innerHTML = log.slice(0, 200).map(e => '<li><span>' + esc(e.t) + ' <code>' + esc(e.vin) + '</code></span><span class="tag ' + (isDone(e.vin) ? 't' : isFlag(e.vin) ? 'w' : e.r.toLowerCase()) + '">' + (isDone(e.vin) ? 'DONE ' + esc(DONE[e.vin].by || '') : isFlag(e.vin) ? esc(LABEL[DONE[e.vin].s] + ' ' + (DONE[e.vin].by || '')) : e.r === 'S' ? 'SUSPECT' : 'CLEAR') + '</span></li>').join('');
 }

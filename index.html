@@ -56,6 +56,7 @@ li code{font:600 14px ui-monospace,Consolas,monospace;word-break:break-all}
 #mode{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:16px}
 #mode input{width:24px;height:24px}
 @media (prefers-reduced-motion:no-preference){#res{transition:background .12s}}
+.newver{display:block;width:100%;padding:14px;font-size:17px;font-weight:700;background:#f5b800;color:#000;border:0}
 </style>
 </head>
 <body>
@@ -500,9 +501,23 @@ function status() {
 }
 function needTok() {
   if (!API || store.get('tok', '')) return;
-  if (typeof ENC !== 'undefined' && ENC) { $('loadCard').style.display = 'block'; $('unlockLbl').textContent = 'Enter the team passcode once to join the team reflash log.'; }
+  if (typeof ENC !== 'undefined' && ENC) { $('loadCard').style.display = 'block'; $('unlockLbl').textContent = VINS.length ? 'Enter the team passcode once to join the team reflash log.' : 'This app has the ' + ENC.label + ' built in. Enter the team passcode once to unlock it and join the team log.'; }
 }
 window.addEventListener('online', () => { flush(); pull(); });
+// A tab left open keeps the old page: check for a newer built-in list and offer a reload.
+function checkNewer() {
+  if (typeof ENC === 'undefined' || !ENC || document.hidden) return;
+  fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '').then(t => {
+    const m = t.match(/const ENC = \{"id":"([^"]+)","label":"([^"]+)"/);
+    if (m && m[1] !== ENC.id && !$('newVer')) {
+      const b = document.createElement('button'); b.id = 'newVer'; b.className = 'newver';
+      b.textContent = 'New suspect list: ' + m[2] + '. Tap to load it.';
+      b.addEventListener('click', () => location.replace(location.pathname + '?v=' + m[1]));
+      document.body.prepend(b);
+    }
+  }).catch(() => {});
+}
+document.addEventListener('visibilitychange', checkNewer); setInterval(checkNewer, 300000); setTimeout(checkNewer, 3000);
 setInterval(() => { if (!document.hidden) pull(); }, 10000); setInterval(flush, 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); pull(); } });
 

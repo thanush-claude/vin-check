@@ -117,7 +117,7 @@ const ENC = {"id":"b20261215","label":"Dec 15 list, 108 VINs","iter":310000,"sal
 const $ = id => document.getElementById(id);
 let JOB = new Map(), LOC = new Map(), VINS = [];
 const where = v => LOC.get(v) ? ' · ' + LOC.get(v) : '';
-const API = '';   // Google Sheet web app address (ends in /exec); empty = this phone only
+const API = 'https://script.google.com/macros/s/AKfycbzqlAOYQjwPCnNbnbv1uUXGJzp6T5Yt-yseBUO1DxCgsadbj6ahDl8tD-wsecg0p7eZ/exec';   // Google Sheet web app address (ends in /exec); empty = this phone only
 let DONE = {};   // vin -> {s, at, by, note, pending}; s = REFLASHED, DEAD BATTERY, NO KEYS or OTHER
 const LABEL = { 'REFLASHED': 'Reflashed', 'DEAD BATTERY': 'Dead battery', 'NO KEYS': 'No keys', 'OTHER': 'Other' };
 const isDone = v => !!DONE[v] && (DONE[v].s || 'REFLASHED') === 'REFLASHED';

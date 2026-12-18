@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VIN check</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#123b5c">
+<link rel="icon" href="icon-192.png">
 <meta name="robots" content="noindex,nofollow">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef1f4,#0e1318);--card:light-dark(#fff,#18212a);--ink:light-dark(#11181f,#e9eef2);--mut:light-dark(#5b6873,#9aa7b2);--line:light-dark(#d6dde3,#2a3641);--red:#c4161c;--green:#0a7d3b;--amber:#b86b00;--band:#13202c}
@@ -56,6 +59,9 @@ li code{font:600 14px ui-monospace,Consolas,monospace;word-break:break-all}
 #mode{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:16px}
 #mode input{width:24px;height:24px}
 @media (prefers-reduced-motion:no-preference){#res{transition:background .12s}}
+body.handheld #liveBtn,body.handheld #live,body.handheld #liveCtl,body.handheld #livemsg,body.handheld label[for=cam],body.handheld #mode,body.handheld #phoneHint{display:none!important}
+.hh{display:none}body.handheld .hh{display:block}
+body.handheld #res{min-height:44vh}body.handheld #big{font-size:clamp(56px,18vw,96px)}
 .newver{display:block;width:100%;padding:14px;font-size:17px;font-weight:700;background:#f5b800;color:#000;border:0}
 </style>
 </head>
@@ -98,7 +104,8 @@ li code{font:600 14px ui-monospace,Consolas,monospace;word-break:break-all}
   <input id="cam" type="file" accept="image/*" capture="environment" hidden>
   <div id="busy">Reading barcode…</div>
   <div class="row"><input id="q" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search" placeholder="Last 6 of VIN" aria-label="VIN or last characters of VIN"><button class="pri" id="go">Check</button></div>
-  <p class="hint">With a Bluetooth scanner paired to this phone, tick Scanner mode: each trigger pull gives the result and the screen border turns red or green. Without one, the blue button opens the camera: point at the door-jamb VIN barcode, fill the frame, take the shot. The photo is read on this phone and not saved. Or type the last 5 to 8 characters, or the whole VIN.</p>
+  <p class="hint hh">Point the scanner at the VIN barcode in the door jamb and pull the trigger. The screen turns red for a suspect car and green for a clear one.</p>
+  <p class="hint" id="phoneHint">With a Bluetooth scanner paired to this phone, tick Scanner mode: each trigger pull gives the result and the screen border turns red or green. Without one, the blue button opens the camera: point at the door-jamb VIN barcode, fill the frame, take the shot. The photo is read on this phone and not saved. Or type the last 5 to 8 characters, or the whole VIN.</p>
   <div id="multi"></div>
   <div class="card">
     <h2>Checked on this phone <button id="copy">Copy list</button></h2>
@@ -423,6 +430,27 @@ $('go').addEventListener('click', check);
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter' || (e.key === 'Tab' && $('q').value)) { e.preventDefault(); check(); } });
 $('scanMode').addEventListener('change', setMode);
 $('scanMode').checked = store.get('scan', false); setMode();
+// Handheld scanner (Android terminal with a built-in trigger scanner): open the link once with ?device=handheld.
+(function () {
+  const d = new URLSearchParams(location.search).get('device');
+  if (d === 'handheld') store.set('handheld', true); else if (d === 'phone') store.set('handheld', false);
+  if (store.get('handheld', false)) { document.body.classList.add('handheld'); $('scanMode').checked = true; setMode(); }
+})();
+const handheld = () => document.body.classList.contains('handheld');
+// Some scanners send no Enter after the code: check once a full VIN has arrived and the keys stop.
+let scanIdle;
+$('q').addEventListener('input', () => {
+  if (!scanOn()) return; clearTimeout(scanIdle);
+  scanIdle = setTimeout(() => { const v = vinFrom($('q').value); if (v.length === 17 && valid(v)) check(); }, 250);
+});
+// A trigger pull while another button has focus still lands in the VIN box.
+document.addEventListener('keydown', e => {
+  if (!scanOn() || e.ctrlKey || e.altKey || e.metaKey) return;
+  const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  if (e.key.length === 1 && /[A-Za-z0-9]/.test(e.key)) { e.preventDefault(); $('q').focus(); $('q').value += e.key; $('q').dispatchEvent(new Event('input')); }
+  else if (e.key === 'Enter' && $('q').value) { e.preventDefault(); check(); }
+});
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 $('sirenBox').checked = sirenOn();
 $('sirenBox').addEventListener('change', () => { store.set('siren', $('sirenBox').checked); if ($('sirenBox').checked) siren(); else stopSiren(); });
 document.addEventListener('click', e => { if (scanOn() && !e.target.closest('input,button,label')) $('q').focus(); });
